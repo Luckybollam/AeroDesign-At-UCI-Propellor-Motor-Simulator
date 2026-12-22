@@ -4,7 +4,7 @@
 
 Built with Python on top of PyThrust, [QMIL and QPROP](https://web.mit.edu/drela/Public/web/qprop/) (MIT's propeller design and analysis tools).
 
-![Thrust vs. prop pitch, coloured by motor Kv](docs/scatter_thrust.png)
+![Thrust vs. prop pitch, coloured by motor Kv](pipeline/scatter_thrust.png)
 <!-- TODO: run `plot`, copy outputs/<name>/graphs/scatter_thrust.png into a docs/ folder, and commit it so this image shows -->
 
 ## Results
