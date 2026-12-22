@@ -5,15 +5,12 @@
 Built with Python on top of PyThrust, [QMIL and QPROP](https://web.mit.edu/drela/Public/web/qprop/) (MIT's propeller design and analysis tools).
 
 ![Thrust vs. prop pitch, coloured by motor Kv](pipeline/scatter_thrust.png)
-<!-- TODO: run `plot`, copy outputs/<name>/graphs/scatter_thrust.png into a docs/ folder, and commit it so this image shows -->
 
 ## Results
 
 - Evaluated **~160,000** motor-propeller combinations and narrowed them to **9** that meet the thrust requirement within the current limit
 - Answered the team's main design question: whether **2 motors** (2 x 12" props) can reach the required thrust, or the aircraft needs **4** (4 x 9")
 - Matched each qualifying blade design to the closest **purchasable APC prop**, so the team has a shortlist to buy and bench-test
-
-<!-- TODO: make these numbers match your resume exactly, and state which config (2- or 4-motor) won -->
 
 ## How it works
 
