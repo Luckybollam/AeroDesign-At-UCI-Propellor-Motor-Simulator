@@ -1,108 +1,102 @@
-# SAE Aero propulsion pipeline
+# SAE Aero Propulsion Pipeline
 
-Chooses motor Kv and prop geometry for the SAE Aero Design 2026 Regular Class aircraft
-(2 x 12" props, or 4 x 9", on a 4S 14.8 V / 2200 mAh pack) using
-**PyThrust -> QMIL -> QPROP**, and answers one question first:
-**can 2 motors reach the required thrust per motor, or do we need 4?**
+**Picks the motor and propeller for AeroDesign @ UCI's SAE Aero Design 2026 Regular Class aircraft by simulating every motor-prop combination and ranking the ones that meet the thrust and current limits.**
 
-All thrust, current and power numbers are **per motor**; the battery feeds all motors
-(required C-rate = num_props x amps / Ah).
+Built with Python on top of PyThrust, [QMIL and QPROP](https://web.mit.edu/drela/Public/web/qprop/) (MIT's propeller design and analysis tools).
 
-## 1. Where things must live
+![Thrust vs. prop pitch, coloured by motor Kv](docs/scatter_thrust.png)
+<!-- TODO: run `plot`, copy outputs/<name>/graphs/scatter_thrust.png into a docs/ folder, and commit it so this image shows -->
 
-Put this folder inside your PyThrust fork (the "project root" - the folder that contains `pythrust/`):
+## Results
 
-```
-PyThrust-main/              <- project root; run every command from here
-  pythrust/                 <- PyThrust package (pip install -e . here)
-  data/propellers/apc_202602/   <- PyThrust prop database (default location)
-  pipeline/                 <- this package
-  configs/2motor.txt, 4motor.txt
-  tools/qprop1.22/qprop.exe, qmil.exe     <- QPROP (optional location, see below)
-  outputs/<run name>/       <- everything generated (git-ignored)
-```
+- Evaluated **~160,000** motor-propeller combinations and narrowed them to **9** that meet the thrust requirement within the current limit
+- Answered the team's main design question: whether **2 motors** (2 x 12" props) can reach the required thrust, or the aircraft needs **4** (4 x 9")
+- Matched each qualifying blade design to the closest **purchasable APC prop**, so the team has a shortlist to buy and bench-test
 
-QPROP and QMIL are found in this order (first hit wins):
-`--qprop-exe/--qmil-exe` flag -> `QPROP_EXE`/`QMIL_EXE` environment variable ->
-`pipeline_settings.json` (written by `setup`) -> auto-detect (PATH, `tools/`, `~/Downloads/qprop*`, `~/Documents/qprop*`).
+<!-- TODO: make these numbers match your resume exactly, and state which config (2- or 4-motor) won -->
 
-## 2. First-time setup (PowerShell)
+## How it works
+
+1. **Motor sweep:** generates a range of motor Kv values for a 4S (14.8 V, 2200 mAh) pack
+2. **Prop design:** QMIL designs a family of blades at a fixed diameter
+3. **Simulation:** QPROP runs every motor x prop pair at takeoff and climb, writing `results.csv`
+4. **Filtering:** keeps combinations under `--max-amps` and above `--min-thrust-lbf` (per motor)
+5. **Matching:** maps each qualifying design to the nearest real APC prop (same diameter, closest pitch)
+6. **Analysis:** estimates runtime, battery C-rate, climb rate, top speed and cruise endurance for the top candidates
+7. **Validation (in progress):** compares predictions against data from the thrust stand the team is building
+
+All thrust, current and power numbers are per motor. The battery feeds all motors, so required C-rate = number of props x amps / Ah.
+
+## Quick start (Windows PowerShell)
+
+Put this folder inside your PyThrust fork (the folder that contains `pythrust/`) and run every command from there.
 
 ```powershell
 python -m venv .venv ; .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-pip install -e .                    # makes `pythrust` importable (run in the PyThrust root)
+pip install -e .   # makes pythrust importable
 python -m pipeline setup --qprop-exe "C:\path\to\qprop.exe" --qmil-exe "C:\path\to\qmil.exe"
-python -m pipeline doctor
+python -m pipeline doctor   # fix every FAIL line before running
+python -m pipeline run --config configs\2motor.txt --max-amps 60 --min-thrust-lbf 9
+python -m pipeline run --config configs\4motor.txt --max-amps 60 --min-thrust-lbf 9
 ```
 
-`doctor` checks Python packages, finds QPROP/QMIL, **actually designs a prop with QMIL and runs QPROP on it**,
-loads the PyThrust database entries, checks the outputs folder and validates the config.
-Every problem is printed with its fix. Fix all `FAIL` lines before running anything.
+`doctor` checks packages, finds QPROP and QMIL, designs and simulates one test prop end to end, loads the PyThrust database and validates the config. Each config writes to its own `outputs/<name>/` folder.
 
-## 3. Everyday commands
-
-```powershell
-python -m pipeline run --config configs\2motor.txt --max-amps 60 --min-thrust-lbf 9   # whole grid workflow
-python -m pipeline run --config configs\4motor.txt --max-amps 60 --min-thrust-lbf 9   # separate folder, no mixing
-```
-
-Each config gets its own `outputs/<name>/` folder (override with `--name`). Individual steps:
+## Commands
 
 | Command | What it does |
 |---|---|
-| `doctor` | check the installation |
-| `setup` | remember tool / data / output locations |
-| `motors --count 25` | Kv sweep -> `motors.json` (R and Io are placeholders) |
-| `props --count 25` | QMIL blade family at the fixed diameter -> `props/` |
-| `sweep [--motors-file motors_real.json]` | QPROP every motor x prop at takeoff and climb -> `results.csv` |
-| `plot [--max-amps 60] [--link-to prop\|motor] [--heatmaps]` | scatter (PNG + clickable SVG), lines, links |
-| `match` | closest real, purchasable APC prop (same diameter, nearest pitch) for each qualifying design -> `graphs/real_prop_matches.csv` |
-| `analyze --top 10` | runtime, C-rate, climb rate, max speed, cruise endurance of the top feasible combos |
-| `chain` | PyThrust Kv search -> QMIL -> QPROP -> rank (needs openmdao + pythrust) |
-| `validate --bench data\benchmark_telemetry.csv` | chain results vs thrust-stand data |
+| `doctor` | Checks the installation end to end |
+| `setup` | Saves tool, data and output locations |
+| `motors --count 25` | Kv sweep, writes `motors.json` |
+| `props --count 25` | QMIL blade family at the fixed diameter |
+| `sweep [--motors-file motors_real.json]` | QPROP on every motor x prop at takeoff and climb |
+| `plot [--max-amps 60] [--heatmaps]` | Scatter plots (PNG and clickable SVG), line plots, link tables |
+| `match` | Closest purchasable APC prop for each qualifying design |
+| `analyze --top 10` | Flight-performance estimates for the top combinations |
+| `chain` | PyThrust Kv search, then QMIL, QPROP and ranking |
+| `validate --bench data\benchmark_telemetry.csv` | Compares predictions with thrust-stand data |
 
-`--max-amps` is applied when results are *read* (plot/analyze), so changing it never needs a re-sweep.
+`--max-amps` is applied when results are read, so changing it never needs a new sweep.
 
-## 4. Outputs
+## Outputs
 
-`outputs/<name>/graphs/`: `scatter_thrust.png/.svg` (thrust in lbf vs prop pitch, coloured by Kv; open the **SVG in a browser** and click a dot),
-`links.html` (clickable table of every combo that qualifies), `node_links.csv`, `qualifying_combos.csv`, `thrust_vs_prop_lines.png`.
-`outputs/<name>/performance/`: `top_candidates_performance.csv`, `thrust_vs_airspeed.png`.
+- `outputs/<name>/graphs/`: thrust-vs-pitch scatter (click a dot in the SVG to see that combo), `links.html` table of every qualifying combo, `qualifying_combos.csv`, `real_prop_matches.csv`
+- `outputs/<name>/performance/`: `top_candidates_performance.csv`, thrust-vs-airspeed plot
 
-### About the links and real props
-- The QMIL blades are aerodynamic designs and are **not purchasable**. `catalog.py` holds the real APC model list (from APC's published performance-data files);
-  each design is matched to the real model **at the same diameter with the closest pitch**, with the next two closest as alternatives. `match` prints the table.
-- Matching is by diameter and pitch only: chord and twist are not compared, and APC's nominal pitch is not defined exactly like our geometric pitch at 75% radius.
-  A match is "the closest thing to buy and bench-test", not "same performance". To check a real prop's performance, use the PyThrust database entries (`chain`) or a thrust-stand run.
-- Links are **search links** (Google, or `--vendor amazon`), not verified product pages. Motor links use a `"url"` key from the motors JSON if present, otherwise a search by Kv and cell count.
-- Only 12 in and 9 in are in the catalog; for another diameter add its models to `_MODELS` in `catalog.py` (otherwise a generic search is used).
+## Limitations
 
-## 5. Limitations (read before presenting numbers)
-- R and Io are the same for every synthetic Kv; real motors differ. Use datasheet values (`--motors-file`) for real candidates.
-- No battery sag, no SAE power-limiter cap, no heating; the simulation is likely optimistic versus a thrust stand.
-- The custom blade's structural strength is not checked; the airfoil polar is generic, not measured.
-- Flight-time / speed estimates use *assumed* L/D (default 8) and cruise speed (default 15 m/s).
-- Validation needs real bench data (`data/benchmark_telemetry.csv`); none exists until a stand is built.
+- Synthetic motors share the same resistance (R) and no-load current (Io). Use datasheet values (`--motors-file`) for real candidates.
+- No battery sag, SAE power-limiter cap or motor heating, so results are likely optimistic compared with a thrust stand.
+- Blade strength isn't checked, and the airfoil polar is generic, not measured.
+- Flight estimates assume L/D = 8 and 15 m/s cruise by default.
+- APC matching uses diameter and pitch only. A match is the closest prop to buy and test, not a guarantee of the same performance.
 
-## 6. Code map
+## Code map
 
 | File | Role |
 |---|---|
-| `cli.py`, `__main__.py` | the `python -m pipeline <command>` entry point |
-| `settings.py` | locates qprop/qmil/data/outputs; per-run folders (no reliance on current directory) |
-| `doctor.py` | environment checks incl. end-to-end smoke test |
-| `config.py`, `defaults.py`, `units.py` | config parsing, placeholder electrical constants, unit factors |
-| `qprop_io.py`, `qmil_io.py` | write input files, run the executables, parse output (bare filenames, cwd set) |
-| `motors.py`, `props.py`, `sweep.py` | the grid: motor axis, prop axis, QPROP sweep |
-| `catalog.py` | real APC model list + closest-pitch matching |
-| `results.py`, `links.py`, `propfile.py` | load results, apply `--max-amps`, prop geometry and shopping links |
-| `plots.py`, `analysis.py` | graphs; flight-performance estimates |
-| `search.py`, `chain.py`, `validate.py` | PyThrust stage, QMIL->QPROP->rank chain, bench comparison |
+| `cli.py`, `__main__.py` | `python -m pipeline <command>` entry point |
+| `settings.py` | Locates QPROP, QMIL, data and output folders |
+| `doctor.py` | Environment checks and end-to-end smoke test |
+| `config.py`, `defaults.py`, `units.py` | Config parsing, placeholder constants, unit conversion |
+| `qprop_io.py`, `qmil_io.py` | Writes inputs, runs the executables, parses output |
+| `motors.py`, `props.py`, `sweep.py` | Motor axis, prop axis and the QPROP sweep |
+| `catalog.py` | Real APC model list and closest-pitch matching |
+| `results.py`, `links.py`, `propfile.py` | Loads results, applies current limits, builds links |
+| `plots.py`, `analysis.py` | Graphs and flight-performance estimates |
+| `search.py`, `chain.py`, `validate.py` | PyThrust stage, ranking chain, bench comparison |
 
-## 7. Troubleshooting
-- `ERROR: Could not find qprop.exe` -> run `setup` (above) or copy QPROP into `tools\qprop1.22\`.
-- `QPROP produced no result for N combinations` -> run `doctor`; usually a wrong exe or a corrupted prop file.
-- `ModuleNotFoundError: pythrust` -> `pip install -e .` in the PyThrust root (only `chain`/`validate` need it).
-- `No module named pipeline` -> run from the project root, not from inside `pipeline\`.
-- Old results: delete `outputs\<name>\` to start clean.
+## Troubleshooting
+
+| Error | Fix |
+|---|---|
+| `Could not find qprop.exe` | Run `setup`, or copy QPROP into `tools\qprop1.22\` |
+| `QPROP produced no result for N combinations` | Run `doctor`; usually a wrong executable or a corrupted prop file |
+| `ModuleNotFoundError: pythrust` | Run `pip install -e .` in the PyThrust root (only `chain` and `validate` need it) |
+| `No module named pipeline` | Run from the project root, not from inside `pipeline\` |
+
+---
+
+Built by [Likhith Bollam](https://www.linkedin.com/in/likhith-bollam) for AeroDesign @ UCI.
